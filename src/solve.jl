@@ -51,9 +51,23 @@ function SciMLBase.__solve(prob::SciMLBase.AbstractSteadyStateProblem, alg::Dyna
     haskey(odesolve_kwargs, :callback) &&
         (callback = CallbackSet(callback, odesolve_kwargs[:callback]))
 
+    # Handle deprecated alias_u0 keyword argument
+    # Convert it to the new ODEAliases API
+    filtered_kwargs = Dict{Symbol, Any}(pairs(kwargs))
+    if haskey(filtered_kwargs, :alias_u0)
+        alias_u0_value = filtered_kwargs[:alias_u0]
+        delete!(filtered_kwargs, :alias_u0)
+        # If there's already an alias keyword, warn about conflict
+        if haskey(filtered_kwargs, :alias)
+            @warn "Both `alias_u0` and `alias` keywords provided. Using existing `alias` keyword and ignoring `alias_u0`."
+        else
+            filtered_kwargs[:alias] = SciMLBase.ODEAliases(; alias_u0 = alias_u0_value)
+        end
+    end
+
     # Construct and solve the ODEProblem
     odeprob = ODEProblem{isinplace(prob), true}(f, prob.u0, tspan, prob.p)
-    odesol = solve(odeprob, alg.alg, args...; abstol, reltol, kwargs...,
+    odesol = solve(odeprob, alg.alg, args...; abstol, reltol, filtered_kwargs...,
         odesolve_kwargs..., callback, save_end = true)
 
     resid, u, retcode = __get_result_from_sol(termination_condition, tc_cache, odesol)
